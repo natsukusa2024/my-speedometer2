@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pure Analog Speedometer</title>
+    <style>
+        body { 
+            background: #000; color: white; margin: 0; 
+            display: flex; align-items: center; justify-content: center;
+            height: 100vh; width: 100vw; overflow: hidden; font-family: 'Arial', sans-serif;
+        }
+        canvas { display: block; }
+        #controls { position: absolute; bottom: 30px; }
+        button { 
+            padding: 15px 30px; font-size: 16px; border-radius: 50px;
+            background: #333; color: #eee; border: 1px solid #555;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gauge"></canvas>
+    
+    <div id="controls">
+        <button id="startBtn">計測開始 (GPS)</button>
+    </div>
+
+<script>
+const canvas = document.getElementById('gauge');
+const ctx = canvas.getContext('2d');
+const startBtn = document.getElementById('startBtn');
+
+let targetSpeed = 0;
+let displaySpeed = 0;
+let width, height, cx, cy, radius;
+
+function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
+    cx = width / 2;
+    cy = height / 2;
+    radius = Math.min(width, height) * 0.4;
+}
+
+window.addEventListener('resize', resize);
+resize();
+
+function draw() {
+    displaySpeed += (targetSpeed - displaySpeed) * 0.08;
+    ctx.clearRect(0, 0, width, height);
+
+    const startAngle = 0.75 * Math.PI;
+    const endAngle = 2.25 * Math.PI;
+    const totalAngle = 1.5 * Math.PI;
+    const maxSpeed = 180;
+
+    // 1. 目盛りと数字の描画
+    for (let s = 0; s <= maxSpeed; s += 10) {
+        // 速度から角度を計算
+        const angle = startAngle + (s / maxSpeed) * totalAngle;
+        const isMajor = s % 20 === 0; // 20kmごとに太く、数字を入れる
+
+        const x1 = cx + Math.cos(angle) * radius;
+        const y1 = cy + Math.sin(angle) * radius;
+        const x2 = cx + Math.cos(angle) * (radius - (isMajor ? 20 : 10));
+        const y2 = cy + Math.sin(angle) * (radius - (isMajor ? 20 : 10));
+
+        // 目盛り線
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = isMajor ? "#fff" : "#666";
+        ctx.lineWidth = isMajor ? 3 : 1;
+        ctx.stroke();
+
+        // 数字 (20kmごと)
+        if (isMajor) {
+            const tx = cx + Math.cos(angle) * (radius - 40);
+            const ty = cy + Math.sin(angle) * (radius - 40);
+            ctx.fillStyle = "#aaa";
+            ctx.font = `${radius * 0.08}px Arial`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(s, tx, ty);
+        }
+    }
+
+    // 2. メーターの外枠
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, startAngle, endAngle);
+    ctx.strokeStyle = '#444';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // 3. 針の描画
+    const currentAngle = startAngle + (Math.min(displaySpeed, maxSpeed) / maxSpeed) * totalAngle;
+    
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(currentAngle);
+    
+    // 針の影
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = "rgba(255,0,0,0.5)";
+    
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.15, 0);
+    ctx.lineTo(radius * 0.85, 0);
+    ctx.strokeStyle = '#ff4444';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.restore();
+
+    // 4. センターキャップ
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.05, 0, 2 * Math.PI);
+    ctx.fillStyle = '#222';
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    requestAnimationFrame(draw);
+}
+
+function startTracking() {
+    startBtn.style.display = 'none';
+    navigator.geolocation.watchPosition(
+        (pos) => { targetSpeed = (pos.coords.speed || 0) * 3.6; },
+        (err) => { alert("GPS Error: " + err.message); },
+        { enableHighAccuracy: true }
+    );
+}
+
+startBtn.addEventListener('click', startTracking);
+draw();
+</script>
+</body>
+</html>
